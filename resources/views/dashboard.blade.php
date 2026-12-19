@@ -73,19 +73,34 @@
     <section>
         @forelse($campaigns as $campaign)
             <details @if($loop->first || $campaign->status === 'draft') open @endif>
-                <summary><span class="badge {{ $campaign->status }}">{{ ucfirst($campaign->status) }}</span> <small>#{{ $campaign->id }}</small><strong>{{ $campaign->name }}</strong></summary>
+                <summary><span class="badge {{ $campaign->status }}">{{ $campaign->status === 'approved' && $campaign->queued_at ? 'Queued' : ucfirst($campaign->status) }}</span> <small>#{{ $campaign->id }}</small><strong>{{ $campaign->name }}</strong></summary>
                 <div class="copy">
                     <strong>{{ $campaign->subject }}</strong>
                     <p>{{ $campaign->message }}</p>
                     <small>{{ $campaign->delivered }} of {{ $campaign->recipients_count }} delivered</small>
+                    <details class="audience" @if($campaign->status === 'draft') open @endif>
+                        <summary>Recipients ({{ $campaign->recipients_count }})</summary>
+                        <ul>
+                            @foreach($campaign->recipients as $recipient)
+                                <li>{{ $recipient->participant?->name ?? 'Unavailable' }}</li>
+                            @endforeach
+                        </ul>
+                    </details>
+                    @if($campaign->approver)
+                        <small>Approved by {{ $campaign->approver->name }} · {{ $campaign->approved_at?->format('M j, Y H:i T') }}</small>
+                    @endif
                     @if($campaign->status === 'draft')
                         <form method="POST" action="{{ route('campaigns.approve', $campaign->id) }}">
                             @csrf
                             <input type="hidden" name="chat" value="{{ $active?->id ?? 'new' }}">
                             <button class="primary">Approve campaign</button>
                         </form>
-                    @elseif($campaign->status === 'approved' && session('approved_campaign_id') === $campaign->id && (string)session('approved_chat') === (string)($active?->id ?? 'new'))
-                        <button class="prompt" data-text="Send it">Use “Send it” in chat ↗</button>
+                    @elseif($campaign->status === 'approved' && ! $campaign->queued_at)
+                        <form method="POST" action="{{ route('chat') }}">
+                            @csrf
+                            <input type="hidden" name="chat" value="{{ $active?->id ?? 'new' }}">
+                            <button class="primary" name="message" value="Send #{{ $campaign->id }}">Send campaign #{{ $campaign->id }}</button>
+                        </form>
                     @endif
                 </div>
             </details>

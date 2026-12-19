@@ -2,14 +2,14 @@
 
 namespace App\Agent;
 
+use App\Jobs\SendCampaign;
+use App\Models\ToolCall;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
-use App\Jobs\SendCampaign;
-use App\Models\User;
-use Illuminate\Database\Eloquent\Builder;
-use App\Models\ToolCall;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 class CampaignTools
 {
@@ -17,7 +17,7 @@ class CampaignTools
         User $admin,
         int $eventId,
         bool $attended,
-        bool $reviewed,
+        ?bool $reviewed = null,
     ): array {
         $brand = $admin->brand;
         $event = $brand->events()->findOrFail($eventId);
@@ -27,14 +27,14 @@ class CampaignTools
                 $query->where('event_id', $event->id)
                     ->where('attended', $attended);
 
-                if ($reviewed) {
+                if ($reviewed === true) {
                     $query->whereNotNull('reviewed_at');
-                } else {
+                } elseif ($reviewed === false) {
                     $query->whereNull('reviewed_at');
                 }
             })
             ->orderBy('id')
-            ->get(['id', 'name'])
+            ->get(['id'])
             ->toArray();
     }
 
@@ -76,27 +76,33 @@ class CampaignTools
             ];
         });
     }
+
     public function sendCampaign(User $admin, int $campaignId): array
     {
-        $campaign = $admin->brand->campaigns()->findOrFail($campaignId);
+        return DB::transaction(function () use ($admin, $campaignId) {
+            $campaign = $admin->brand->campaigns()->findOrFail($campaignId);
+            $claimed = $admin->brand->campaigns()->whereKey($campaignId)
+                ->where('status', 'approved')->whereNull('queued_at')
+                ->update(['queued_at' => now()]);
 
-        if ($campaign->status !== 'approved') {
-            throw ValidationException::withMessages([
-                'campaign' => 'Only an approved campaign can be sent.',
-            ]);
-        }
+            if (! $claimed) {
+                throw ValidationException::withMessages([
+                    'campaign' => 'Choose an approved campaign that is not already queued.',
+                ]);
+            }
 
-        SendCampaign::dispatch($campaign->id, $campaign->brand_id);
+            SendCampaign::dispatch($campaign->id, $campaign->brand_id);
 
-        return ['campaign_id' => $campaign->id, 'queued' => true];
+            return ['campaign_id' => $campaign->id, 'queued' => true];
+        });
     }
+
     public function getCampaignStats(User $admin, ?int $campaignId = null): array
     {
         $query = $admin->brand->campaigns()
             ->withCount('recipients')
             ->withCount([
-                'recipients as delivered_count' => fn (Builder $query) =>
-                    $query->whereNotNull('sent_at'),
+                'recipients as delivered_count' => fn (Builder $query) => $query->whereNotNull('sent_at'),
             ]);
 
         $campaign = $campaignId === null
@@ -137,7 +143,7 @@ class CampaignTools
             $result = ['error' => 'Tool call failed.'];
         }
 
-        $log = new ToolCall();
+        $log = new ToolCall;
         $log->user_id = $admin->id;
         $log->brand_id = $admin->brand_id;
         $log->tool = $tool;
@@ -147,6 +153,7 @@ class CampaignTools
 
         return $result;
     }
+
     public function listEvents(User $admin): array
     {
         return $admin->brand->events()
@@ -155,6 +162,4 @@ class CampaignTools
             ->get(['id', 'title', 'date'])
             ->toArray();
     }
-
-
 }

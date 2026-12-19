@@ -10,6 +10,16 @@ class Campaign extends Model
 {
     protected $fillable = ['name', 'subject', 'message'];
 
+    protected function casts(): array
+    {
+        return ['approved_at' => 'datetime', 'queued_at' => 'datetime'];
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
     public function brand(): BelongsTo
     {
         return $this->belongsTo(Brand::class);

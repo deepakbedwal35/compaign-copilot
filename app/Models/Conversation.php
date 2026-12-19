@@ -20,12 +20,14 @@ class Conversation extends Model
         }
 
         $context = $this->context ?? [];
-        if ($tool === 'search_participants' && isset($arguments['eventId'], $arguments['attended'], $arguments['reviewed'])) {
+        if ($tool === 'search_participants' && isset($arguments['eventId'], $arguments['attended'])) {
             $context['audience'] = [
                 'eventId' => (int) $arguments['eventId'],
                 'attended' => (bool) $arguments['attended'],
-                'reviewed' => (bool) $arguments['reviewed'],
             ];
+            if (isset($arguments['reviewed'])) {
+                $context['audience']['reviewed'] = (bool) $arguments['reviewed'];
+            }
         }
         if (isset($result['campaign_id'])) {
             $context['campaignId'] = $result['campaign_id'];

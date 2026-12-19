@@ -37,6 +37,10 @@ Route::get('/', function (Request $request) {
         'active' => $active,
         'chatTurns' => $active?->turns ?? collect(),
         'campaigns' => $brand->campaigns()
+            ->with([
+                'recipients.participant' => fn ($query) => $query->where('brand_id', $brand->id)->select('id', 'name'),
+                'approver' => fn ($query) => $query->where('brand_id', $brand->id)->select('id', 'name'),
+            ])
             ->withCount(['recipients', 'recipients as delivered' => fn ($query) => $query->whereNotNull('sent_at')])
             ->latest('id')->get(),
     ]);
@@ -66,14 +70,17 @@ Route::post('/campaigns/{id}/approve', function (Request $request, int $id) {
     }
     $campaign = $request->user()->brand->campaigns()->findOrFail($id);
 
-    $updated = $campaign->newQuery()
+    $updated = $request->user()->brand->campaigns()
         ->whereKey($campaign->id)
         ->where('status', 'draft')
-        ->update(['status' => 'approved']);
+        ->update([
+            'status' => 'approved',
+            'approved_by' => $request->user()->id,
+            'approved_at' => now(),
+            'approval_chat_id' => $chatId === 'new' ? null : $chatId,
+        ]);
 
     abort_if($updated === 0, 409, 'This campaign is no longer a draft.');
-    $request->session()->put('approved_campaign_id', $campaign->id);
-    $request->session()->put('approved_chat', $chatId);
 
     return redirect()->route('dashboard', ['chat' => $chatId]);
 })->whereNumber('id')->middleware('auth')->name('campaigns.approve');

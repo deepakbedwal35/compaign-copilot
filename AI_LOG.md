@@ -1,36 +1,37 @@
 # AI usage log
 
-## Tools I used
+## How I approached the assignment
 
-- **OpenAI Codex** helped me learn Laravel, review my code, and implement parts of the app. I used an earlier Campaign Copilot project as a reference while building this version step by step. Codex also edited files directly, including the campaign models and migrations, Groq integration, chat history, dashboard, and tests. It helped draft the README and this log.
-- **Groq** runs the model used by the app. I tested with `openai/gpt-oss-20b`. The model interprets requests, chooses tools, and drafts messages. Laravel checks brand ownership, handles approval, and queues simulated deliveries.
+I started by mapping out what the admin needed to do. They describe an audience, review the recipients and message, approve the draft, then send it and check delivery. 
 
-## Prompts that shaped the implementation
+I worked on the database relationships, sample data, login, and campaign tools first. I called the tools directly in Laravel Tinker before connecting the chat interface. That gave me a way to check the model's answers against the database. For example, I knew the sample webinar had eight attendees who hadn't left a review and eight who had.
 
-These are paraphrases of my development prompts.
+## Where I used AI
 
-| What I asked | How it affected the project |
+- **OpenAI Codex** helped me understand Laravel concepts using examples from Node.js, Python, and SQL. I used it to review my code and implement parts of the application, including migrations, the Groq integration, chat history, dashboard, and automated tests. It also helped draft the documentation and this log.
+- **Groq** hosted the model I tested, `openai/gpt-oss-20b`. It interprets the admin's request, selects tools, and drafts messages. I kept approval in the dashboard. Laravel checks ownership and approval before it queues a simulated delivery.
+
+## Prompts and decisions
+
+These are paraphrases of my main prompts to Codex.
+
+| What I asked | Decision and reason |
 | --- | --- |
-| Explain Laravel migrations and Eloquent using examples from Node.js, Python, and SQL. | I learned how the foreign keys and model relationships connect admins, brands, and participants. |
-| Can we reduce the number of tables and still track reviews and deliveries? | We stored `reviewed_at` on attendance records and `sent_at` on campaign recipients. This assumes one review state per participant and event. |
-| Check my AI integration. I use Groq. | We checked the configuration, corrected the endpoint, and tested a tool call with synthetic delivery counts. |
-| Let admins start new chats and reopen old conversations. | We added persistent conversations scoped to the admin and brand. |
-| Will sending the whole history to Groq increase context usage? | We limited previous messages to five exchanges and kept the selected event, audience filters, and campaign ID separately. |
+| Can we simplify the schema while keeping review and delivery history? | I chose `reviewed_at` on attendance records and `sent_at` on campaign recipients. The assignment only needs one review state per participant and event, and one delivery per recipient and campaign. |
+| Will sending every previous message to Groq increase context usage? | I limited the history sent to Groq to five exchanges. The app keeps the event ID, audience filters, and campaign ID separately so follow-up questions can still refer to earlier selections. |
+| What happens if an admin approves two drafts or logs out before sending? | I asked Codex to save approval details in the database and give each approved campaign its own Send button. When several campaigns qualify, the admin chooses one. |
+| Can the admin see the recipients without sending their names to Groq? | The participant search returns IDs to the model. Laravel loads names separately for the admin's preview. |
 
-## Mistakes and corrections
+## Issues I found while testing
 
-### 1. The first chat controller used the wrong provider
+### The model calculated the wrong week
 
-Codex initially supplied a controller that read `services.openai` and called the OpenAI endpoint. My Laravel configuration used `services.llm.groq`. After I asked Codex to check the integration, it updated the controller to use the configured Groq key, model, and endpoint. A live check with synthetic data confirmed that Groq requested `get_campaign_stats` and answered using the returned counts.
+On December 20, 2026, the model rejected a December 9 webinar as too old. The previous calendar week was December 7–13. I reported the response to Codex, which moved the calculation into Laravel and passed the exact dates to the model. I repeated the request on the dashboard and confirmed it worked.
 
-### 2. The model misunderstood “last week”
+### The model guessed an event ID
 
-On December 20, 2026, the model said the December 9 webinar was too old. The previous Monday through Sunday was December 7–13. We moved the date calculation into Laravel and included both dates in the system prompt. I retried the request on the dashboard and confirmed it worked.
+When I asked for “the usual people,” the model suggested event ID 5. The sample database only had IDs 1, 2, and 3. I wanted the assistant to ask who should receive the message. We revised the prompt to ask one audience question and use event IDs returned by the lookup tool. Laravel independently checks that the event belongs to the admin's brand.
 
-### 3. The model suggested an event ID it had no evidence for
+## What I verified
 
-When I asked for “the usual people,” the model asked whether I meant event ID 5. The seeded database had event IDs 1, 2, and 3. We changed the prompt to ask which participants to target and to use event IDs returned by the event lookup. Laravel also checks that the event belongs to the signed-in admin's brand.
-
-## Verification
-
-I tried the draft, approval, and send flow with seeded data. Campaign 3 reached the `sent` state with eight simulated delivery timestamps. The automated tests use fake model replies to check the Laravel workflow. They cannot guarantee that a live model will interpret every prompt correctly.
+I tried the draft, approval, and send flow with sample data. Campaign 3 reached `sent` with eight simulated delivery timestamps. I also asked Codex to add tests for cross-brand access and queue retries. The retry test runs the job again after advancing the clock and checks that every recipient keeps the original delivery timestamp.

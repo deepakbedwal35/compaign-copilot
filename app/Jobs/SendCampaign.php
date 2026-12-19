@@ -15,6 +15,12 @@ class SendCampaign implements ShouldQueue
 
     public function __construct(public int $campaignId, public int $brandId) {}
 
+    public function failed(\Throwable $exception): void
+    {
+        Campaign::whereKey($this->campaignId)->where('brand_id', $this->brandId)
+            ->where('status', 'approved')->update(['queued_at' => null]);
+    }
+
     public function handle(): void
     {
         DB::transaction(function () {

@@ -32,13 +32,13 @@ class ChatTest extends TestCase
         $campaign = $this->admin->brand->campaigns()->create([
             'name' => 'Feedback', 'subject' => 'Webinar', 'message' => 'How did it go?',
         ]);
-        $this->post('/chat', ['message' => 'Send it'])->assertSessionHas('reply', 'Click Approve on the campaign you want to send first.');
+        $this->post('/chat', ['message' => 'Send it'])->assertSessionHas('reply', 'Approve a draft first, or use Send on an approved campaign card.');
         Queue::assertNothingPushed();
 
-        $this->post(route('campaigns.approve', $campaign->id))->assertSessionHas('approved_campaign_id', $campaign->id);
-        $this->post('/chat', ['message' => 'Send it!'])->assertSessionMissing('approved_campaign_id')
+        $this->post(route('campaigns.approve', $campaign->id))->assertRedirect();
+        $this->post('/chat', ['message' => 'Send it!'])->assertRedirect()
             ->assertSessionHas('reply', "Campaign #{$campaign->id} is queued for delivery.");
-        $this->post('/chat', ['message' => 'Send it'])->assertSessionHas('reply', 'Click Approve on the campaign you want to send first.');
+        $this->post('/chat', ['message' => 'Send it'])->assertSessionHas('reply', 'Approve a draft first, or use Send on an approved campaign card.');
         Queue::assertPushed(SendCampaign::class, 1);
         Queue::assertPushed(SendCampaign::class, fn ($job) => $job->campaignId === $campaign->id && $job->brandId === $this->admin->brand_id);
         $this->assertDatabaseHas('tool_calls', ['tool' => 'send_campaign', 'user_id' => $this->admin->id]);

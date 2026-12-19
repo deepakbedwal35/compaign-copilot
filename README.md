@@ -51,8 +51,8 @@ Each brand has 24 participants and a webinar dated the Wednesday of the previous
 
 1. Sign in as Sunrise Yoga and start a new chat.
 2. Ask “Draft a review request for everyone who attended last week's webinar but hasn't left a review.” Expect a draft for eight recipients.
-3. Read the subject and message, then click **Approve campaign**. Approval alone records zero deliveries.
-4. Type **Send it** in the same chat. The worker processes the queued job. Refresh the dashboard to see the updated count.
+3. Check the recipient names, subject, and message, then click **Approve campaign**. Approval alone records zero deliveries.
+4. Type **Send it** in the approval chat or click **Send campaign** on the card. If multiple approvals match, choose a card or type **Send #3** using the campaign number. The worker processes the queued job. Refresh the dashboard to see the updated count.
 5. Ask “How many people got the last campaign?” Expect eight simulated deliveries once the worker finishes.
 
 Try “Send it to the usual people” to check clarification, or start a new chat and ask for a thank-you for reviewers. Sign in as Pixel Academy to check that Sunrise Yoga's campaigns and chats are absent.
@@ -61,9 +61,9 @@ Try “Send it to the usual people” to check clarification, or start a new cha
 
 - **Tool calling.** [ChatController](app/Http/Controllers/ChatController.php) gives Groq up to six steps to list events, search participants, create a draft, or check stats. [CampaignTools](app/Agent/CampaignTools.php) runs these operations and records the admin, brand, arguments, and result in `tool_calls`.
 - **Brand isolation.** Laravel derives the brand from the authenticated admin. It checks event ownership and validates the entire recipient list against that brand before saving the draft in a transaction.
-- **Human approval.** An authenticated dashboard action approves a draft. Laravel remembers the campaign and chat in the session. The explicit “Send it” command checks these values and the campaign's status before dispatching the job.
+- **Human approval.** An authenticated dashboard action approves a draft. Laravel stores the approving admin, time and conversation on the campaign. Each approved campaign remains accessible from its card after logout. The send action checks brand ownership and atomically marks the campaign queued. If the worker exhausts its retries, the campaign becomes available to queue again.
 - **Retry safety.** [SendCampaign](app/Jobs/SendCampaign.php) changes an approved campaign to sent and timestamps pending recipients in a single transaction. A failed transaction rolls back. A repeat job skips an already sent campaign. A unique campaign and participant pair prevents duplicate recipient rows.
-- **Conversation context.** The dashboard retains the full conversation. Groq receives up to five previous turns plus the saved event ID, audience filters, and campaign ID when available. Participant search returns IDs and names. Emails and notes stay out of search results.
+- **Conversation context.** The dashboard retains the full conversation. Groq receives up to five previous turns plus the saved event ID, audience filters, and campaign ID when available. Participant search returns only IDs to Groq. Laravel loads the names separately for the dashboard. Omitting the review filter includes attendees regardless of review status.
 
 ## Tests
 
@@ -71,11 +71,10 @@ Try “Send it to the usual people” to check clarification, or start a new cha
 php artisan test
 ```
 
-The suite uses in-memory SQLite and simulated model replies. It covers login protection, chat isolation, follow-up context, audience selection, drafting, approval and queue dispatch. Tests run without a live Groq key.
+The suite uses in-memory SQLite and simulated model replies. It covers login protection, chat isolation, follow-up context, audience selection, drafting, approval after re-login, cross-brand requests, database queue processing and retries. Tests run without a live Groq key.
 
 ## What I would improve next
 
-- Show recipient names before approval and update delivery progress automatically while the worker runs.
-- Add integration tests that run the queue job twice and verify the original delivery timestamps, plus cross-brand tests for campaign approval and sending.
+- Update delivery progress automatically while the worker runs.
 - Add a token budget for long replies and large tool results. The five-turn history limit only bounds the number of previous exchanges.
 - Define retention and redaction rules for chat history and tool logs before using real participant data.
