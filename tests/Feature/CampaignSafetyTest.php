@@ -163,10 +163,10 @@ class CampaignSafetyTest extends TestCase
             'participantIds' => [$this->admin->brand->participants()->first()->id, $foreign->participants()->first()->id],
         ]);
         $this->assertArrayHasKey('error', $draft);
-        $this->assertDatabaseCount('campaigns', 0);
+        $this->assertDatabaseCount('campaigns', 2);
     }
 
-    public function test_unfiltered_attendance_search_returns_only_ids_to_groq(): void
+    public function test_unfiltered_attendance_search_returns_only_a_count_to_groq(): void
     {
         config(['services.llm.groq.api_key' => 'test', 'services.llm.groq.model' => 'test']);
         $args = ['eventId' => $this->admin->brand->events()->firstOrFail()->id, 'attended' => true];
@@ -178,10 +178,7 @@ class CampaignSafetyTest extends TestCase
         $request = Http::recorded()[1][0];
         $messages = $request['messages'];
         $rows = json_decode(end($messages)['content'], true);
-        $this->assertCount(16, $rows);
-        foreach ($rows as $row) {
-            $this->assertSame(['id'], array_keys($row));
-        }
+        $this->assertSame(['count' => 16], $rows);
         $this->assertSame($args, Conversation::sole()->context['audience']);
         $this->assertSame(['eventId', 'attended'], $request['tools'][1]['function']['parameters']['required']);
     }

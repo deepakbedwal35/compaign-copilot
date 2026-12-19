@@ -42,7 +42,7 @@ Route::get('/', function (Request $request) {
                 'approver' => fn ($query) => $query->where('brand_id', $brand->id)->select('id', 'name'),
             ])
             ->withCount(['recipients', 'recipients as delivered' => fn ($query) => $query->whereNotNull('sent_at')])
-            ->latest('id')->get(),
+            ->latest('created_at')->latest('id')->get(),
     ]);
 })->middleware('auth')->name('dashboard');
 

@@ -118,16 +118,17 @@ class ChatTest extends TestCase
         return ['choices' => [['message' => ['role' => 'assistant', 'content' => $text]]]];
     }
 
-    public function test_webinar_request_creates_one_unsent_draft(): void
+    public function test_draft_uses_the_search_results_even_if_the_model_supplies_an_unrelated_id(): void
     {
         $event = $this->admin->brand->events()->firstOrFail();
         $ids = $event->attendances()->where('attended', true)->whereNull('reviewed_at')->pluck('participant_id')->all();
+        $unrelatedId = $this->admin->brand->participants()->whereNotIn('id', $ids)->firstOrFail()->id;
         Http::fakeSequence()
             ->push($this->callTool('list_events'))
             ->push($this->callTool('search_participants', ['eventId' => $event->id, 'attended' => true, 'reviewed' => false]))
-            ->push($this->callTool('create_campaign_draft', ['name' => 'Feedback', 'subject' => 'Webinar', 'message' => 'Please review.', 'participantIds' => $ids]));
+            ->push($this->callTool('create_campaign_draft', ['name' => 'Feedback', 'subject' => 'Webinar', 'message' => 'Please review.', 'participantIds' => [$unrelatedId]]));
         $this->post('/chat', ['message' => 'Ask webinar attendees who have not reviewed for feedback.'])->assertSessionHas('reply');
-        $campaign = $this->admin->brand->campaigns()->sole();
+        $campaign = $this->admin->brand->campaigns()->where('status', 'draft')->sole();
         $this->assertSame($campaign->id, Conversation::sole()->context['campaignId']);
         $this->assertSame('draft', $campaign->status);
         $this->assertEqualsCanonicalizing($ids, $campaign->recipients()->pluck('participant_id')->all());
@@ -136,17 +137,47 @@ class ChatTest extends TestCase
         $this->assertDatabaseCount('tool_calls', 3);
     }
 
+    public function test_model_cannot_create_a_draft_without_a_current_search(): void
+    {
+        $args = [
+            'name' => 'Feedback', 'subject' => 'Review', 'message' => 'Please review.',
+            'participantIds' => [$this->admin->brand->participants()->firstOrFail()->id],
+        ];
+        Http::fakeSequence()->push($this->callTool('create_campaign_draft', $args))
+            ->push($this->answer('Which audience?'));
+        $this->post('/chat', ['message' => 'Draft a campaign'])->assertSessionHas('reply', 'Which audience?');
+        $this->assertDatabaseMissing('campaigns', ['status' => 'draft']);
+        $this->assertDatabaseHas('tool_calls', ['tool' => 'create_campaign_draft']);
+    }
+
+    public function test_seeded_campaigns_are_complete_and_repeatable(): void
+    {
+        $this->seed();
+        $this->assertDatabaseCount('brands', 2);
+        $this->assertDatabaseCount('campaigns', 2);
+        $this->assertDatabaseCount('participants', 48);
+        foreach (User::all() as $admin) {
+            $campaign = $admin->brand->campaigns()->sole();
+            $this->assertSame('sent', $campaign->status);
+            $this->assertSame($admin->id, $campaign->approved_by);
+            $this->assertTrue($campaign->approved_at->lt($campaign->queued_at));
+            $this->assertSame(24, $campaign->recipients()->whereNotNull('sent_at')->count());
+            $this->assertEqualsCanonicalizing($admin->brand->participants()->pluck('id')->all(),
+                $campaign->recipients()->pluck('participant_id')->all());
+        }
+    }
+
     public function test_clarification_returns_without_creating_a_draft(): void
     {
         Http::fakeSequence()->push($this->answer('Which audience?'));
         $this->post('/chat', ['message' => 'The usual people'])->assertSessionHas('reply', 'Which audience?');
-        $this->assertDatabaseCount('campaigns', 0);
+        $this->assertDatabaseCount('campaigns', 2);
     }
 
     public function test_stats_call_returns_the_model_answer(): void
     {
-        Http::fakeSequence()->push($this->callTool('get_campaign_stats'))->push($this->answer('No campaigns yet.'));
-        $this->post('/chat', ['message' => 'Stats?'])->assertSessionHas('reply', 'No campaigns yet.');
+        Http::fakeSequence()->push($this->callTool('get_campaign_stats'))->push($this->answer('24 of 24 delivered.'));
+        $this->post('/chat', ['message' => 'Stats?'])->assertSessionHas('reply', '24 of 24 delivered.');
         $this->assertDatabaseHas('tool_calls', ['tool' => 'get_campaign_stats', 'user_id' => $this->admin->id]);
     }
 }

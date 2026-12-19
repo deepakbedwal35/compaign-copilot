@@ -37,17 +37,16 @@ Start the queue worker in a second terminal from the same directory.
 php artisan queue:work
 ```
 
-Open [Campaign Copilot](http://127.0.0.1:8001). All three demo accounts use the password `demo-password`.
+Open [Campaign Copilot](http://127.0.0.1:8001). Both demo accounts use the password `demo-password`.
 
 | Brand | Admin |
 | --- | --- |
 | Sunrise Yoga | admin1@example.com |
 | Pixel Academy | admin2@example.com |
-| Tech Solutions | admin3@example.com |
 
 ## Try a campaign
 
-Each brand has 24 participants and a webinar dated the Wednesday of the previous calendar week. Eight participants attended without reviewing, eight reviewed, and eight missed the webinar. If the sample data is more than a week old, run `php artisan db:seed` again to update the demo dates.
+Each brand has 24 participants and a webinar dated the Wednesday of the previous calendar week. Each admin starts with a historical reminder showing 24 simulated deliveries. Eight participants attended without reviewing, eight reviewed, and eight missed the webinar. If the sample data is more than a week old, run `php artisan db:seed` again to update the demo dates.
 
 1. Sign in as Sunrise Yoga and start a new chat.
 2. Ask “Draft a review request for everyone who attended last week's webinar but hasn't left a review.” Expect a draft for eight recipients.
@@ -63,7 +62,7 @@ Try “Send it to the usual people” to check clarification, or start a new cha
 - **Brand isolation.** Laravel derives the brand from the authenticated admin. It checks event ownership and validates the entire recipient list against that brand before saving the draft in a transaction.
 - **Human approval.** An authenticated dashboard action approves a draft. Laravel stores the approving admin, time and conversation on the campaign. Each approved campaign remains accessible from its card after logout. The send action checks brand ownership and atomically marks the campaign queued. If the worker exhausts its retries, the campaign becomes available to queue again.
 - **Retry safety.** [SendCampaign](app/Jobs/SendCampaign.php) changes an approved campaign to sent and timestamps pending recipients in a single transaction. A failed transaction rolls back. A repeat job skips an already sent campaign. A unique campaign and participant pair prevents duplicate recipient rows.
-- **Conversation context.** The dashboard retains the full conversation. Groq receives up to five previous turns plus the saved event ID, audience filters, and campaign ID when available. Participant search returns only IDs to Groq. Laravel loads the names separately for the dashboard. Omitting the review filter includes attendees regardless of review status.
+- **Conversation context.** The dashboard retains the full conversation. Groq receives up to five previous turns plus the saved event ID, audience filters, and campaign ID when available. Participant search returns only a count to Groq. Laravel attaches the exact IDs from the latest successful search in the current request and loads names separately for the dashboard. A missing, empty or failed search prevents drafting. Omitting the review filter includes attendees regardless of review status.
 
 ## Tests
 

@@ -106,7 +106,7 @@ class CampaignTools
             ]);
 
         $campaign = $campaignId === null
-            ? $query->latest('id')->first()
+            ? $query->latest('created_at')->latest('id')->first()
             : $query->find($campaignId);
 
         if ($campaign === null) {

@@ -20,7 +20,7 @@ These are paraphrases of my main prompts to Codex.
 | Can we simplify the schema while keeping review and delivery history? | I chose `reviewed_at` on attendance records and `sent_at` on campaign recipients. The assignment only needs one review state per participant and event, and one delivery per recipient and campaign. |
 | Will sending every previous message to Groq increase context usage? | I limited the history sent to Groq to five exchanges. The app keeps the event ID, audience filters, and campaign ID separately so follow-up questions can still refer to earlier selections. |
 | What happens if an admin approves two drafts or logs out before sending? | I asked Codex to save approval details in the database and give each approved campaign its own Send button. When several campaigns qualify, the admin chooses one. |
-| Can the admin see the recipients without sending their names to Groq? | The participant search returns IDs to the model. Laravel loads names separately for the admin's preview. |
+| Can the admin see the recipients without sending their names to Groq? | The participant search returns only a count to the model. Laravel keeps the matching IDs for the draft and loads names separately for the admin's preview. |
 
 ## Issues I found while testing
 
