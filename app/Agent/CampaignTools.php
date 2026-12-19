@@ -5,9 +5,11 @@ namespace App\Agent;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
-
+use App\Jobs\SendCampaign;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use App\Models\ToolCall;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 class CampaignTools
 {
@@ -87,6 +89,62 @@ class CampaignTools
         SendCampaign::dispatch($campaign->id, $campaign->brand_id);
 
         return ['campaign_id' => $campaign->id, 'queued' => true];
+    }
+    public function getCampaignStats(User $admin, ?int $campaignId = null): array
+    {
+        $query = $admin->brand->campaigns()
+            ->withCount('recipients')
+            ->withCount([
+                'recipients as delivered_count' => fn (Builder $query) =>
+                    $query->whereNotNull('sent_at'),
+            ]);
+
+        $campaign = $campaignId === null
+            ? $query->latest('id')->first()
+            : $query->find($campaignId);
+
+        if ($campaign === null) {
+            return ['found' => false];
+        }
+
+        return [
+            'found' => true,
+            'campaign_id' => $campaign->id,
+            'name' => $campaign->name,
+            'status' => $campaign->status,
+            'recipients' => $campaign->recipients_count,
+            'delivered' => $campaign->delivered_count,
+        ];
+    }
+
+    public function run(User $admin, string $tool, array $arguments = []): array
+    {
+        try {
+            $result = match ($tool) {
+                'search_participants' => $this->searchParticipants($admin, ...$arguments),
+                'create_campaign_draft' => $this->createCampaignDraft($admin, ...$arguments),
+                'get_campaign_stats' => $this->getCampaignStats($admin, ...$arguments),
+                'send_campaign' => $this->sendCampaign($admin, ...$arguments),
+                default => ['error' => 'Unknown tool.'],
+            };
+        } catch (ValidationException $e) {
+            $result = ['error' => 'Validation failed.', 'details' => $e->errors()];
+        } catch (ModelNotFoundException) {
+            $result = ['error' => 'Record unavailable for this brand.'];
+        } catch (\Throwable $e) {
+            report($e);
+            $result = ['error' => 'Tool call failed.'];
+        }
+
+        $log = new ToolCall();
+        $log->user_id = $admin->id;
+        $log->brand_id = $admin->brand_id;
+        $log->tool = $tool;
+        $log->arguments = $arguments;
+        $log->result = $result;
+        $log->save();
+
+        return $result;
     }
 
 }
