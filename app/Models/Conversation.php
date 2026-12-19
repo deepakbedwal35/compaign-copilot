@@ -8,6 +8,32 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Conversation extends Model
 {
+    protected function casts(): array
+    {
+        return ['context' => 'array'];
+    }
+
+    public function rememberToolResult(string $tool, array $arguments, array $result): void
+    {
+        if (isset($result['error'])) {
+            return;
+        }
+
+        $context = $this->context ?? [];
+        if ($tool === 'search_participants' && isset($arguments['eventId'], $arguments['attended'], $arguments['reviewed'])) {
+            $context['audience'] = [
+                'eventId' => (int) $arguments['eventId'],
+                'attended' => (bool) $arguments['attended'],
+                'reviewed' => (bool) $arguments['reviewed'],
+            ];
+        }
+        if (isset($result['campaign_id'])) {
+            $context['campaignId'] = $result['campaign_id'];
+        }
+
+        $this->context = $context;
+    }
+
     public static function forAdmin(User $admin): Builder
     {
         return static::query()->where('user_id', $admin->id)->where('brand_id', $admin->brand_id);

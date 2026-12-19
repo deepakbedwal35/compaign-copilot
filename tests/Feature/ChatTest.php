@@ -79,6 +79,32 @@ class ChatTest extends TestCase
         $this->post('/chat', ['chat' => $first->id, 'message' => 'Read'])->assertNotFound();
     }
 
+    public function test_groq_receives_only_five_recent_turns_and_saved_audience(): void
+    {
+        $event = $this->admin->brand->events()->firstOrFail();
+        $filters = ['eventId' => $event->id, 'attended' => true, 'reviewed' => false];
+        $sequence = Http::fakeSequence()->push($this->callTool('search_participants', $filters))
+            ->push($this->answer('Found eight.'));
+        $this->post('/chat', ['message' => 'Original audience request'])->assertRedirect();
+        $chat = Conversation::sole();
+        $this->assertSame(['audience' => $filters], $chat->context);
+
+        for ($i = 1; $i <= 5; $i++) {
+            $sequence->push($this->answer("Reply $i"));
+            $this->post('/chat', ['chat' => $chat->id, 'message' => "Question $i"])->assertRedirect();
+        }
+        $sequence->push($this->answer('Ready.'));
+        $this->post('/chat', ['chat' => $chat->id, 'message' => 'Use that audience'])->assertRedirect();
+        $messages = Http::recorded()->last()[0]['messages'];
+        $this->assertCount(12, $messages);
+        $this->assertStringContainsString(json_encode($filters), $messages[0]['content']);
+        $this->assertSame('Question 1', $messages[1]['content']);
+        $this->assertSame('Reply 5', $messages[10]['content']);
+        $this->assertSame('Use that audience', $messages[11]['content']);
+        $this->assertStringNotContainsString('Original audience request', json_encode($messages));
+        $this->get('/?chat='.$chat->id)->assertSee('Original audience request')->assertSee('Reply 5');
+    }
+
     private function callTool(string $name, array $args = []): array
     {
         return ['choices' => [['message' => ['role' => 'assistant', 'tool_calls' => [[
@@ -102,6 +128,7 @@ class ChatTest extends TestCase
             ->push($this->callTool('create_campaign_draft', ['name' => 'Feedback', 'subject' => 'Webinar', 'message' => 'Please review.', 'participantIds' => $ids]));
         $this->post('/chat', ['message' => 'Ask webinar attendees who have not reviewed for feedback.'])->assertSessionHas('reply');
         $campaign = $this->admin->brand->campaigns()->sole();
+        $this->assertSame($campaign->id, Conversation::sole()->context['campaignId']);
         $this->assertSame('draft', $campaign->status);
         $this->assertEqualsCanonicalizing($ids, $campaign->recipients()->pluck('participant_id')->all());
         $this->assertCount(8, $ids);
