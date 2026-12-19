@@ -74,5 +74,19 @@ class CampaignTools
             ];
         });
     }
+    public function sendCampaign(User $admin, int $campaignId): array
+    {
+        $campaign = $admin->brand->campaigns()->findOrFail($campaignId);
+
+        if ($campaign->status !== 'approved') {
+            throw ValidationException::withMessages([
+                'campaign' => 'Only an approved campaign can be sent.',
+            ]);
+        }
+
+        SendCampaign::dispatch($campaign->id, $campaign->brand_id);
+
+        return ['campaign_id' => $campaign->id, 'queued' => true];
+    }
 
 }
