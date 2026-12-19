@@ -125,6 +125,7 @@ class CampaignTools
                 'create_campaign_draft' => $this->createCampaignDraft($admin, ...$arguments),
                 'get_campaign_stats' => $this->getCampaignStats($admin, ...$arguments),
                 'send_campaign' => $this->sendCampaign($admin, ...$arguments),
+                'list_events' => $this->listEvents($admin),
                 default => ['error' => 'Unknown tool.'],
             };
         } catch (ValidationException $e) {
@@ -146,5 +147,14 @@ class CampaignTools
 
         return $result;
     }
+    public function listEvents(User $admin): array
+    {
+        return $admin->brand->events()
+            ->orderByDesc('date')
+            ->orderBy('id')
+            ->get(['id', 'title', 'date'])
+            ->toArray();
+    }
+
 
 }

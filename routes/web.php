@@ -1,4 +1,5 @@
 <?php
+use App\Http\Controllers\ChatController;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -59,3 +60,6 @@ Route::post('/campaigns/{id}/approve', function (Request $request, int $id) {
 
     return redirect('/');
 })->whereNumber('id')->middleware('auth')->name('campaigns.approve');
+Route::post('/chat', ChatController::class)
+    ->middleware(['auth', 'throttle:10,1'])
+    ->name('chat');
