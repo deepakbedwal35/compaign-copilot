@@ -1,9 +1,9 @@
 <?php
-use App\Http\Controllers\ChatController;
 
+use App\Http\Controllers\ChatController;
+use App\Models\ChatTurn;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-
 use Illuminate\Support\Facades\Route;
 
 // Route::get('/', function () {
@@ -32,6 +32,7 @@ Route::get('/', function (Request $request) {
 
     return view('dashboard', [
         'brand' => $brand,
+        'chatTurns' => ChatTurn::forAdmin($request->user())->orderBy('id')->get(),
         'campaigns' => $brand->campaigns()
             ->withCount('recipients')
             ->latest('id')
@@ -47,7 +48,6 @@ Route::post('/logout', function (Request $request) {
     return redirect('/login');
 })->middleware('auth');
 
-
 Route::post('/campaigns/{id}/approve', function (Request $request, int $id) {
     $campaign = $request->user()->brand->campaigns()->findOrFail($id);
 
@@ -57,6 +57,7 @@ Route::post('/campaigns/{id}/approve', function (Request $request, int $id) {
         ->update(['status' => 'approved']);
 
     abort_if($updated === 0, 409, 'This campaign is no longer a draft.');
+    $request->session()->put('approved_campaign_id', $campaign->id);
 
     return redirect('/');
 })->whereNumber('id')->middleware('auth')->name('campaigns.approve');

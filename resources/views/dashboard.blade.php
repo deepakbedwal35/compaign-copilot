@@ -2,6 +2,12 @@
 <p>Logged in as {{ auth()->user()->email }}</p>
 <p>Participants: {{ $brand->participants()->count() }}</p>
 
+<h2>Conversation</h2>
+@foreach ($chatTurns as $turn)
+    <p><strong>You</strong> {{ $turn->question }}</p>
+    <p><strong>Copilot</strong> {{ $turn->reply }}</p>
+@endforeach
+
 <form method="POST" action="{{ route('chat') }}">
     @csrf
     <label for="message">Ask about your campaign</label>
@@ -9,9 +15,6 @@
     <button type="submit">Ask</button>
 </form>
 
-@if (session('reply'))
-    <p>{{ session('reply') }}</p>
-@endif
 <h2>Campaigns</h2>
 
 @forelse ($campaigns as $campaign)

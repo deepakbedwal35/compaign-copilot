@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendCampaign;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class ChatTest extends TestCase
@@ -21,6 +23,40 @@ class ChatTest extends TestCase
         $this->actingAs($this->admin);
         config(['services.llm.groq.api_key' => 'test', 'services.llm.groq.model' => 'test']);
         Http::preventStrayRequests();
+    }
+
+    public function test_send_it_requires_approval_and_dispatches_once_for_the_selected_campaign(): void
+    {
+        Queue::fake();
+        $campaign = $this->admin->brand->campaigns()->create([
+            'name' => 'Feedback', 'subject' => 'Webinar', 'message' => 'How did it go?',
+        ]);
+        $this->post('/chat', ['message' => 'Send it'])->assertSessionHas('reply', 'Click Approve on the campaign you want to send first.');
+        Queue::assertNothingPushed();
+
+        $this->post(route('campaigns.approve', $campaign->id))->assertSessionHas('approved_campaign_id', $campaign->id);
+        $this->post('/chat', ['message' => 'Send it!'])->assertSessionMissing('approved_campaign_id')
+            ->assertSessionHas('reply', "Campaign #{$campaign->id} is queued for delivery.");
+        $this->post('/chat', ['message' => 'Send it'])->assertSessionHas('reply', 'Click Approve on the campaign you want to send first.');
+        Queue::assertPushed(SendCampaign::class, 1);
+        Queue::assertPushed(SendCampaign::class, fn ($job) => $job->campaignId === $campaign->id && $job->brandId === $this->admin->brand_id);
+        $this->assertDatabaseHas('tool_calls', ['tool' => 'send_campaign', 'user_id' => $this->admin->id]);
+    }
+
+    public function test_follow_up_includes_prior_turns_only_for_the_same_admin(): void
+    {
+        Http::fakeSequence()->push($this->answer('Which audience?'))
+            ->push($this->answer('Understood.'))->push($this->answer('Hello.'));
+        $this->post('/chat', ['message' => 'Draft webinar feedback']);
+        $this->post('/chat', ['message' => 'Only attendees']);
+        $messages = Http::recorded()[1][0]['messages'];
+        $this->assertSame(['Draft webinar feedback', 'Which audience?', 'Only attendees'], array_column(array_slice($messages, 1), 'content'));
+        $this->get('/')->assertSeeInOrder(['Draft webinar feedback', 'Which audience?', 'Only attendees', 'Understood.']);
+
+        $other = User::where('id', '!=', $this->admin->id)->firstOrFail();
+        $this->actingAs($other)->get('/')->assertDontSee('Draft webinar feedback');
+        $this->post('/chat', ['message' => 'Hello']);
+        $this->assertCount(2, Http::recorded()[2][0]['messages']);
     }
 
     private function callTool(string $name, array $args = []): array
