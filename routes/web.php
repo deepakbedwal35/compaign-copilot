@@ -27,7 +27,15 @@ Route::post('/login', function (Request $request) {
 })->middleware('throttle:5,1');
 
 Route::get('/', function (Request $request) {
-    return view('dashboard', ['brand' => $request->user()->brand]);
+    $brand = $request->user()->brand;
+
+    return view('dashboard', [
+        'brand' => $brand,
+        'campaigns' => $brand->campaigns()
+            ->withCount('recipients')
+            ->latest('id')
+            ->get(),
+    ]);
 })->middleware('auth');
 
 Route::post('/logout', function (Request $request) {
@@ -37,3 +45,17 @@ Route::post('/logout', function (Request $request) {
 
     return redirect('/login');
 })->middleware('auth');
+
+
+Route::post('/campaigns/{id}/approve', function (Request $request, int $id) {
+    $campaign = $request->user()->brand->campaigns()->findOrFail($id);
+
+    $updated = $campaign->newQuery()
+        ->whereKey($campaign->id)
+        ->where('status', 'draft')
+        ->update(['status' => 'approved']);
+
+    abort_if($updated === 0, 409, 'This campaign is no longer a draft.');
+
+    return redirect('/');
+})->whereNumber('id')->middleware('auth')->name('campaigns.approve');
