@@ -1,0 +1,98 @@
+*{box-sizing:border-box}
+:root{--ink:#173935;--green:#116956;--line:#dce5e0;--soft:#f4f7f4;--muted:#60756e}
+body{margin:0;color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+button,input,textarea{font:inherit;color:inherit;background:transparent;border:0;min-width:0}
+button,a{cursor:pointer;text-decoration:none;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;padding:8px;border-radius:9px}
+button:hover,.history a:hover{background:#e5eee8}
+.primary{background:var(--green);color:white;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;border-radius:11px;min-height:43px}
+.primary:hover{background:#095345}
+.primary:disabled{opacity:.5}
+small,.history p,aside p,.welcome p,.login p{color:var(--muted)}
+small{font-size:12px;display:block}
+.workspace{display:grid;grid-template-columns:clamp(245px,21vw,308px) minmax(0,1fr) clamp(290px,26vw,390px);height:100dvh}
+nav,aside,.chat{min-height:0;min-width:0;display:flex;flex-direction:column}
+nav{padding:0 17px;background:var(--soft);border-right:1px solid var(--line)}
+.logo,header,footer,.history a,.search,.answer,.box{display:flex;align-items:center;gap:11px}
+.logo{font-size:17px;font-weight:720;letter-spacing:-.6px;height:82px;flex:none}
+i{display:inline-grid;place-items:center;width:34px;height:34px;background:#d8efe6;color:var(--green);border-radius:11px;flex:none;font-style:normal}
+.logo i{background:var(--ink);color:white;transform:rotate(-6deg)}
+.primary span{font-size:21px;font-weight:400}
+.search{background:white;margin:14px 0 22px;border:1px solid var(--line);padding:9px 11px;border-radius:10px;color:var(--muted);font-size:14px}
+.search input{width:100%;outline:none}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);margin:5px 9px 10px}
+.history,aside section,.messages{overflow:auto;flex:1}
+.history a{padding:11px 9px;border-radius:9px;font-size:14px;margin-bottom:3px}
+.history a[aria-current]{background:#dcece4;color:#125e50;font-weight:600}
+[hidden]{display:none!important}
+.history span,header strong,footer small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+footer{padding:19px 0;border-top:1px solid var(--line);font-size:13px}
+footer div{min-width:0}
+footer form,header small{margin-left:auto}
+footer i,.welcome i{background:#ffdfbe;color:#994417;border-radius:50%;font-weight:700}
+header{height:68px;flex:none;border-bottom:1px solid var(--line);padding:0 24px;font-weight:650}
+header small{white-space:nowrap;font-weight:500}
+.messages{display:flex;flex-direction:column;padding:25px clamp(18px,3vw,54px);overflow-wrap:anywhere}
+.welcome{margin:auto;width:min(100%,480px);padding:18px 0}
+.welcome i{width:56px;height:56px;background:#ffebd9}
+.welcome svg{width:28px;height:28px}
+h1{font-size:clamp(32px,3.1vw,52px);letter-spacing:-.045em;line-height:1.1;margin:20px 0 12px;font-weight:650}
+.welcome p{margin:0 0 24px}
+.prompt{justify-content:space-between;width:100%;font-size:14px;border:1px solid var(--line);padding:11px 15px;margin-top:9px;font-weight:550}
+.prompt span{color:var(--green);font-size:18px}
+.turn,#composer{width:min(100%,800px);margin:0 auto}
+.question,.answer div,.copy p{white-space:pre-wrap}
+.question{background:#e8f3ed;padding:13px 17px;border-radius:18px 18px 4px 18px;margin-left:auto;width:fit-content;max-width:88%}
+.answer{align-items:flex-start;line-height:1.7;margin:23px 0 32px}
+.answer div{padding-top:3px}
+#composer{padding:12px 5% 20px}
+.box{border:1px solid #bdcec6;padding:14px;border-radius:18px;align-items:flex-end;box-shadow:0 6px 24px #1339270e}
+.box:focus-within,.search:focus-within{border-color:var(--green)}
+textarea{resize:none;flex:1;outline:0}
+.box button{width:41px;min-height:41px}
+#hint{text-align:center;margin-top:10px}
+aside{border-left:1px solid var(--line);background:#fbfcfa}
+header b{font-size:12px;background:#e4eee8;padding:2px 8px;border-radius:20px}
+aside section{padding:18px}
+details{background:white;border:1px solid var(--line);border-radius:15px;margin-bottom:12px;overflow-wrap:anywhere}
+summary{padding:16px;list-style:none;cursor:pointer;position:relative}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'+';position:absolute;right:16px;top:12px;color:var(--muted);font-size:20px}
+details[open] summary:after{content:'−'}
+summary small{display:inline;margin-left:5px}
+summary strong{display:block;margin-top:10px}
+.badge{font-size:12px;padding:4px 9px;border-radius:20px;color:#80500b;background:#fff1d7;font-weight:600}
+.sent{background:#def4e7;color:#126344}
+.approved{background:#e7ebfc;color:#434e91}
+.copy{padding:0 16px 16px;font-size:14px}
+.copy strong{font-weight:550}
+.copy p{line-height:1.6;margin:7px 0 16px}
+.copy small{border-top:1px solid var(--line);padding-top:12px}
+.copy button{width:100%;margin-top:14px}
+.login{min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at top left,#d7ede4,transparent 60%),#f8f7ef;padding:16px}
+.login form,dialog{background:white;width:min(100%,425px);padding:34px;border:1px solid var(--line);border-radius:24px;box-shadow:0 20px 60px #15322610;color:var(--ink)}
+.login .logo{height:auto;margin-bottom:36px}
+.login h1{font-size:32px}
+.login label,dialog label{display:block;font-weight:600;font-size:14px;margin:20px 0}
+.login input,dialog input{display:block;border:1px solid #c5d3cb;border-radius:9px;padding:12px;width:100%;margin-top:6px;font-weight:400}
+.login button{width:100%}
+dialog .primary{float:right;padding:10px 16px}
+dialog::backdrop{background:#0b221d66}
+[role=alert]{color:#992d19}
+@media(max-width:950px){
+.workspace{display:flex;height:auto;flex-direction:column}
+nav{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:12px}
+.logo{height:auto;font-size:15px}
+nav .primary{padding:0 10px;font-size:13px}
+nav h2,header small{display:none}
+.search,.history{grid-column:1/-1;margin:0}
+.history{max-height:120px;display:flex;gap:5px}
+.history a{max-width:210px;flex:none;background:white}
+footer{grid-column:1/-1;padding:6px 0 0}
+.chat{height:70dvh;min-height:540px}
+header{height:52px;padding:0 16px}
+aside section{overflow:visible}
+.messages{padding:14px 20px}
+.welcome{padding:0}
+}

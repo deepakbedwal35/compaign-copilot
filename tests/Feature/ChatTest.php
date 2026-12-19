@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\SendCampaign;
+use App\Models\Conversation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -57,6 +58,25 @@ class ChatTest extends TestCase
         $this->actingAs($other)->get('/')->assertDontSee('Draft webinar feedback');
         $this->post('/chat', ['message' => 'Hello']);
         $this->assertCount(2, Http::recorded()[2][0]['messages']);
+    }
+
+    public function test_new_chat_starts_empty_and_reopening_restores_only_that_conversation(): void
+    {
+        Http::fakeSequence()->push($this->answer('Which audience?'))
+            ->push($this->answer('Stats reply'))->push($this->answer('Thanks'));
+        $this->post('/chat', ['chat' => 'new', 'message' => 'Review request']);
+        $first = Conversation::sole();
+        $this->patch(route('chats.rename', $first), ['title' => 'Webinar follow-up'])->assertRedirect();
+        $this->post('/chat', ['chat' => 'new', 'message' => 'Show stats']);
+        $this->assertCount(2, Http::recorded()[1][0]['messages']);
+        $this->get('/?chat='.$first->id)->assertSee('Webinar follow-up')->assertSee('Which audience?')->assertDontSee('Stats reply');
+        $this->post('/chat', ['chat' => $first->id, 'message' => 'Reviewers']);
+        $this->assertSame(['Review request', 'Which audience?', 'Reviewers'],
+            array_column(array_slice(Http::recorded()[2][0]['messages'], 1), 'content'));
+        $this->actingAs(User::where('id', '!=', $this->admin->id)->firstOrFail());
+        $this->get('/?chat='.$first->id)->assertNotFound();
+        $this->patch(route('chats.rename', $first), ['title' => 'Other'])->assertNotFound();
+        $this->post('/chat', ['chat' => $first->id, 'message' => 'Read'])->assertNotFound();
     }
 
     private function callTool(string $name, array $args = []): array

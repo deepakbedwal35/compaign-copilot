@@ -1,7 +1,7 @@
 <?php
 
 use App\Http\Controllers\ChatController;
-use App\Models\ChatTurn;
+use App\Models\Conversation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -29,16 +29,30 @@ Route::post('/login', function (Request $request) {
 
 Route::get('/', function (Request $request) {
     $brand = $request->user()->brand;
+    $chats = Conversation::forAdmin($request->user())->latest('updated_at')->latest('id')->get();
+    $selected = $request->query('chat');
+    abort_if($selected !== null && ! is_string($selected), 404);
+    $active = $selected === 'new' ? null : ($selected === null ? $chats->first() : $chats->find($selected));
+    abort_if($request->has('chat') && $selected !== 'new' && ! $active, 404);
 
     return view('dashboard', [
         'brand' => $brand,
-        'chatTurns' => ChatTurn::forAdmin($request->user())->orderBy('id')->get(),
+        'chats' => $chats,
+        'active' => $active,
+        'chatTurns' => $active?->turns ?? collect(),
         'campaigns' => $brand->campaigns()
-            ->withCount('recipients')
-            ->latest('id')
-            ->get(),
+            ->withCount(['recipients', 'recipients as delivered' => fn ($query) => $query->whereNotNull('sent_at')])
+            ->latest('id')->get(),
     ]);
-})->middleware('auth');
+})->middleware('auth')->name('dashboard');
+
+Route::patch('/chats/{id}', function (Request $request, int $id) {
+    $chat = Conversation::forAdmin($request->user())->findOrFail($id);
+    $chat->title = $request->validate(['title' => 'required|string|max:100'])['title'];
+    $chat->save();
+
+    return redirect()->route('dashboard', ['chat' => $id]);
+})->whereNumber('id')->middleware('auth')->name('chats.rename');
 
 Route::post('/logout', function (Request $request) {
     Auth::logout();
@@ -49,6 +63,11 @@ Route::post('/logout', function (Request $request) {
 })->middleware('auth');
 
 Route::post('/campaigns/{id}/approve', function (Request $request, int $id) {
+    $request->validate(['chat' => ['sometimes', 'regex:/^(new|[1-9][0-9]*)$/']]);
+    $chatId = $request->input('chat');
+    if ($chatId && $chatId !== 'new') {
+        $chatId = Conversation::forAdmin($request->user())->findOrFail($chatId)->id;
+    }
     $campaign = $request->user()->brand->campaigns()->findOrFail($id);
 
     $updated = $campaign->newQuery()
@@ -58,8 +77,9 @@ Route::post('/campaigns/{id}/approve', function (Request $request, int $id) {
 
     abort_if($updated === 0, 409, 'This campaign is no longer a draft.');
     $request->session()->put('approved_campaign_id', $campaign->id);
+    $request->session()->put('approved_chat', $chatId);
 
-    return redirect('/');
+    return redirect()->route('dashboard', ['chat' => $chatId]);
 })->whereNumber('id')->middleware('auth')->name('campaigns.approve');
 Route::post('/chat', ChatController::class)
     ->middleware(['auth', 'throttle:10,1'])
